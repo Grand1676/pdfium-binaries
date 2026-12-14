@@ -35,9 +35,11 @@ jobs:
             echo "branch=${{ github.event.inputs.branch }}" >> $GITHUB_OUTPUT
           fi
 
+  # arm64 first, x64 after it: one macOS runner at a time instead of two
+  # (the shared free macOS queue is short on runners, 14.12.2026).
   mac_x64:
     name: macOS x64
-    needs: params
+    needs: [params, mac_arm64]
     permissions:
       contents: read
       actions: write
