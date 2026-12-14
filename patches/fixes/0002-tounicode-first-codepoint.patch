@@ -1,0 +1,16 @@
+--- a/fpdfsdk/fpdf_edittext.cpp
++++ b/fpdfsdk/fpdf_edittext.cpp
+@@ -266,7 +266,12 @@
+     if (!pdfium::Contains(widths, item.glyph_index)) {
+       widths[item.glyph_index] = font->GetGlyphWidth(item.glyph_index);
+     }
+-    to_unicode.emplace(item.glyph_index, item.char_code);
++    // A glyph can be mapped from several code points (Arial: U+002D and
++    // U+00AD share the hyphen glyph). Code points come in ascending order;
++    // keep the first one, otherwise text extraction returns U+00AD for "-".
++    if (!pdfium::Contains(to_unicode, item.glyph_index)) {
++      to_unicode.emplace(item.glyph_index, item.char_code);
++    }
+   }
+   cid_font_dict->SetNewFor<CPDF_Reference>(
+       "W", doc, doc->AddIndirectObject(CreateWidthsArray(widths)));

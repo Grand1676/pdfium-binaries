@@ -1,0 +1,93 @@
+name: macOS universal with fixes
+
+# Pushing a tag "mac-<pdfium branch number>-<n>" (e.g. mac-8206-1) builds
+# PDFium chromium/<branch> for macOS x64 + arm64 with patches/fixes applied,
+# combines them into a universal library and publishes a release with
+# pdfium-mac-univ.tgz and its SHA-256.
+
+on:
+  push:
+    tags:
+      - 'mac-*'
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: PDFium branch
+        required: true
+        default: chromium/8206
+
+permissions: {}
+
+jobs:
+  params:
+    name: Parameters
+    runs-on: ubuntu-latest
+    outputs:
+      branch: ${{ steps.p.outputs.branch }}
+    steps:
+      - id: p
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            NUM=$(echo "$GITHUB_REF_NAME" | cut -d- -f2)
+            echo "branch=chromium/$NUM" >> $GITHUB_OUTPUT
+          else
+            echo "branch=${{ github.event.inputs.branch }}" >> $GITHUB_OUTPUT
+          fi
+
+  mac_x64:
+    name: macOS x64
+    needs: params
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/build.yml
+    with:
+      branch: ${{ needs.params.outputs.branch }}
+      target_os: mac
+      target_cpu: x64
+
+  mac_arm64:
+    name: macOS arm64
+    needs: params
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/build.yml
+    with:
+      branch: ${{ needs.params.outputs.branch }}
+      target_os: mac
+      target_cpu: arm64
+
+  mac_univ:
+    name: macOS universal
+    needs: [mac_x64, mac_arm64]
+    permissions:
+      actions: write
+    uses: ./.github/workflows/mac-univ.yml
+    with:
+      artifact_x64: ${{ needs.mac_x64.outputs.artifact }}
+      artifact_arm64: ${{ needs.mac_arm64.outputs.artifact }}
+
+  release:
+    name: Publish release
+    if: github.event_name == 'push'
+    needs: mac_univ
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.mac_univ.outputs.artifact }}
+          path: pkg
+      - name: Pack and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf pdfium-mac-univ.tgz -C pkg .
+          sha256sum pdfium-mac-univ.tgz | tee pdfium-mac-univ.tgz.sha256
+          gh release create "$GITHUB_REF_NAME" pdfium-mac-univ.tgz pdfium-mac-univ.tgz.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --notes "PDFium $(cat pkg/VERSION 2>/dev/null | tr '\n' ' ') for macOS (x64 + arm64) with patches/fixes. SHA-256: $(cut -d' ' -f1 pdfium-mac-univ.tgz.sha256)"

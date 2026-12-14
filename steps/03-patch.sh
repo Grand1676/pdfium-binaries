@@ -26,6 +26,11 @@ case "$BUILD_TYPE" in
 esac
 
 apply_patch "$PATCHES/public_headers.patch"
+
+# Bug fixes for PDFium itself (fork: Grand1676/pdfium-binaries), see patches/fixes/README.md
+for FIX in "$PATCHES"/fixes/*.patch; do
+  apply_patch "$FIX"
+done
 apply_patch "$PATCHES/clang_rt.patch" build
 
 [ "$ENABLE_V8" == "true" ] && apply_patch "$PATCHES/v8/pdfium.patch"

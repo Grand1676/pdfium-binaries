@@ -1,0 +1,36 @@
+--- a/core/fpdfapi/page/cpdf_pageobjectholder.h
++++ b/core/fpdfapi/page/cpdf_pageobjectholder.h
+@@ -45,6 +45,11 @@
+ struct FontData {
+   ByteString baseFont;
+   ByteString type;
++  // Object number of the font dictionary (0 for inline dictionaries). Two
++  // different fonts may share BaseFont and Subtype, e.g. macOS Quartz splits
++  // one font into several subsets with the same name; without this they would
++  // be merged into one resource and text would be drawn with the wrong font.
++  uint32_t dict_objnum = 0;
+ 
+   bool operator<(const FontData& other) const;
+ };
+--- a/core/fpdfapi/page/cpdf_pageobjectholder.cpp
++++ b/core/fpdfapi/page/cpdf_pageobjectholder.cpp
+@@ -32,6 +32,9 @@
+ }
+ 
+ bool FontData::operator<(const FontData& other) const {
++  if (dict_objnum != other.dict_objnum) {
++    return dict_objnum < other.dict_objnum;
++  }
+   if (baseFont != other.baseFont) {
+     return baseFont < other.baseFont;
+   }
+--- a/core/fpdfapi/edit/cpdf_pagecontentgenerator.cpp
++++ b/core/fpdfapi/edit/cpdf_pagecontentgenerator.cpp
+@@ -962,6 +962,7 @@
+     return;
+   }
+   data.baseFont = font->GetBaseFontName();
++  data.dict_objnum = font->GetFontDict()->GetObjNum();
+ 
+   ProcessGraphics(buf, pTextObj);
+   *buf << "BT ";
